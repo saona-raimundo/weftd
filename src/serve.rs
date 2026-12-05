@@ -65,9 +65,9 @@ impl ServeHandle {
             None => {}
         }
 
-        // Memory mapping
+        // Memory mapping. llama-server replaced --no-mmap with --load-mode.
         if config.no_mmap {
-            cmd.arg("--no-mmap");
+            cmd.arg("--load-mode").arg("none");
         }
 
         // KV cache persistence
