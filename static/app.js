@@ -546,4 +546,18 @@ function onSamplerBlur(input) {
   });
 }
 
+// Runtime tabs: click opens that panel and closes the others; click again closes it.
+// Open/closed is view-only state, never synced.
+document.querySelectorAll("#runtime-tabs button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const opening = !btn.classList.contains("active");
+    document.querySelectorAll("#runtime-tabs button").forEach((tab) => {
+      const open = opening && tab === btn;
+      tab.classList.toggle("active", open);
+      tab.setAttribute("aria-expanded", String(open));
+      document.getElementById(tab.dataset.panel).hidden = !open;
+    });
+  });
+});
+
 connect();

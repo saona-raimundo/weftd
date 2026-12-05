@@ -8,7 +8,59 @@ pub fn render(structure: &PromptStructure, messages: &[Message]) -> String {
     match structure {
         PromptStructure::ChatML => render_chatml(messages),
         PromptStructure::MistralV7Tekken => render_mistral_v7_tekken(messages),
+        PromptStructure::Qwen3 => render_qwen3(messages),
     }
+}
+
+/// Empty reasoning block; the Qwen3.x template's thinking-off marker.
+const QWEN3_EMPTY_THINK: &str = "<think>\n\n</think>\n\n";
+
+/// Follows the Qwen3.x GGUF template with `enable_thinking = false`:
+/// content is trimmed, leading systems merge with `\n`, and every assistant
+/// turn (history and generation prompt) carries the empty think block, so the
+/// generated turn's KV prefix matches its re-render next turn. Unlike the
+/// template, later system messages render as plain system blocks.
+fn render_qwen3(messages: &[Message]) -> String {
+    let non_empty: Vec<(&Role, &str)> = messages
+        .iter()
+        .map(|m| (&m.role, m.content.trim()))
+        .filter(|(_, c)| !c.is_empty())
+        .collect();
+
+    let leading_end = non_empty
+        .iter()
+        .take_while(|(role, _)| matches!(role, Role::System))
+        .count();
+
+    let mut out = String::new();
+
+    if leading_end > 0 {
+        out.push_str("<|im_start|>system\n");
+        for (i, (_, content)) in non_empty[..leading_end].iter().enumerate() {
+            if i > 0 {
+                out.push('\n');
+            }
+            out.push_str(content);
+        }
+        out.push_str("<|im_end|>\n");
+    }
+
+    for (role, content) in &non_empty[leading_end..] {
+        match role {
+            Role::User => out.push_str("<|im_start|>user\n"),
+            Role::System => out.push_str("<|im_start|>system\n"),
+            Role::Assistant => {
+                out.push_str("<|im_start|>assistant\n");
+                out.push_str(QWEN3_EMPTY_THINK);
+            }
+        }
+        out.push_str(content);
+        out.push_str("<|im_end|>\n");
+    }
+
+    out.push_str("<|im_start|>assistant\n");
+    out.push_str(QWEN3_EMPTY_THINK);
+    out
 }
 
 fn render_chatml(messages: &[Message]) -> String {
@@ -203,6 +255,79 @@ mod tests {
             "<|im_start|>user\nHello<|im_end|>\n\
              <|im_start|>assistant\n"
         );
+    }
+
+    // --- Qwen3 tests ---
+
+    #[test]
+    fn qwen3_basic_conversation() {
+        let messages = vec![
+            sys("You are you."),
+            sys("Be concise."),
+            user("Hello"),
+            asst("Hi there."),
+            user("How are you?"),
+        ];
+        let rendered = render(&PromptStructure::Qwen3, &messages);
+        assert_eq!(
+            rendered,
+            "<|im_start|>system\nYou are you.\nBe concise.<|im_end|>\n\
+             <|im_start|>user\nHello<|im_end|>\n\
+             <|im_start|>assistant\n<think>\n\n</think>\n\nHi there.<|im_end|>\n\
+             <|im_start|>user\nHow are you?<|im_end|>\n\
+             <|im_start|>assistant\n<think>\n\n</think>\n\n"
+        );
+    }
+
+    #[test]
+    fn qwen3_later_systems_stay_in_place() {
+        let messages = vec![
+            sys("Setting."),
+            asst("A figure enters."),
+            sys("Mid-story note."),
+            user("I wave."),
+            sys("Stay in character."),
+        ];
+        let rendered = render(&PromptStructure::Qwen3, &messages);
+        assert_eq!(
+            rendered,
+            "<|im_start|>system\nSetting.<|im_end|>\n\
+             <|im_start|>assistant\n<think>\n\n</think>\n\nA figure enters.<|im_end|>\n\
+             <|im_start|>system\nMid-story note.<|im_end|>\n\
+             <|im_start|>user\nI wave.<|im_end|>\n\
+             <|im_start|>system\nStay in character.<|im_end|>\n\
+             <|im_start|>assistant\n<think>\n\n</think>\n\n"
+        );
+    }
+
+    #[test]
+    fn qwen3_trims_and_skips_empty() {
+        let messages = vec![sys("  "), sys(" A \n"), user("\nHello "), asst("")];
+        let rendered = render(&PromptStructure::Qwen3, &messages);
+        assert_eq!(
+            rendered,
+            "<|im_start|>system\nA<|im_end|>\n\
+             <|im_start|>user\nHello<|im_end|>\n\
+             <|im_start|>assistant\n<think>\n\n</think>\n\n"
+        );
+    }
+
+    #[test]
+    fn qwen3_no_leading_system() {
+        let messages = vec![user("Hello")];
+        let rendered = render(&PromptStructure::Qwen3, &messages);
+        assert_eq!(
+            rendered,
+            "<|im_start|>user\nHello<|im_end|>\n\
+             <|im_start|>assistant\n<think>\n\n</think>\n\n"
+        );
+    }
+
+    #[test]
+    fn qwen3_parses_from_config() {
+        let config: crate::config::ModelConfig =
+            toml::from_str("prompt_structure = \"qwen3\"").unwrap();
+        assert!(matches!(config.prompt_structure, PromptStructure::Qwen3));
     }
 
     // --- Mistral V7 Tekken tests ---

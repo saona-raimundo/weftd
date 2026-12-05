@@ -27,6 +27,9 @@ pub enum PromptStructure {
     /// Single [SYSTEM_PROMPT] block. Strict [INST]/[/INST] alternation.
     /// Magidonia, Cydonia, Magistral.
     MistralV7Tekken,
+    /// ChatML with thinking disabled via an empty `<think>` block, per the
+    /// Qwen3.x GGUF template. Leading systems merge into one block.
+    Qwen3,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

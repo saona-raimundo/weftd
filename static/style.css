@@ -275,38 +275,59 @@ body {
     margin-top: 0;
 }
 
-.panel {
+@media (max-width: 600px) {
+    #hint {
+        display: none;
+    }
+}
+
+#runtime {
     border-top: 1px solid #333;
     background: #222;
 }
 
-.panel > summary {
-    padding: 0.5rem 1rem;
-    font-size: 0.85rem;
+#runtime-tabs {
+    display: flex;
+    gap: 0.35rem;
+    padding: 0.3rem 1rem;
+    overflow-x: auto;
+}
+
+#runtime-tabs button {
+    background: none;
     color: #888;
+    border: 1px solid #3a3a3a;
+    border-radius: 12px;
+    padding: 0.15rem 0.6rem;
+    font-family: inherit;
+    font-size: 0.8rem;
     cursor: pointer;
-    user-select: none;
-    list-style: none;
+    white-space: nowrap;
 }
 
-.panel > summary::before {
-    content: "▶ ";
-    font-size: 0.7rem;
-}
-
-.panel[open] > summary::before {
-    content: "▼ ";
-}
-
-.panel > summary:hover {
+#runtime-tabs button:hover {
+    border-color: #555;
     color: #ccc;
 }
 
+#runtime-tabs button.active {
+    background: #333;
+    border-color: #666;
+    color: #e0e0e0;
+}
+
+/* One panel at a time, capped so the chat keeps most of the screen. */
 .panel-body {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    padding: 0 1rem 0.75rem;
+    max-height: 45dvh;
+    overflow-y: auto;
+    padding: 0.75rem 1rem 0.5rem;
+}
+
+.panel-body[hidden] {
+    display: none;
 }
 
 #summary-text,
